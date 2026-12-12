@@ -80,7 +80,9 @@ test("a failed CLI run preserves current partial results and its exit code", pos
 });
 
 test("the action timeout also bounds CLI preparation before any JSON", posix, async (t) => {
-  const f = await fixture(t, "setTimeout(() => process.exit(0), 2000);", { INPUT_TIMEOUT_MS: "150" });
+  // Allow the stub Node process to start and record the call on busy runners.
+  // It must still be interrupted during preparation, before emitting any JSON.
+  const f = await fixture(t, "setTimeout(() => process.exit(0), 5000);", { INPUT_TIMEOUT_MS: "1000" });
   const result = await f.done;
   assert.equal(result.code, 1, result.stderr);
   assert.match(result.stderr, /timed out/);

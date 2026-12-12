@@ -6,7 +6,7 @@ and this GitHub Action runs it against the [NanoGPT](https://nano-gpt.com) API â
 generate the release jingle, the OG image, or the changelog art right from a
 workflow.
 
-Wraps the zero-dependency [`nanoodle` CLI](https://github.com/nanoodlecom/nanoodle-js)
+Wraps the [`nanoodle` CLI](https://github.com/nanoodlecom/nanoodle-js)
 (`npx nanoodle run`), pinned to an exact version.
 
 Over a bare `npx nanoodle run` step, this action passes your API key to the
@@ -16,9 +16,17 @@ to an exact version you control, and exposes typed step outputs (`cost-usd`,
 [nanoodle-js](https://github.com/nanoodlecom/nanoodle-js) (Node) or
 [nanoodle-py](https://github.com/nanoodlecom/nanoodle-py) (Python).
 
-> **This spends real money.** Every run bills your NanoGPT balance per
-> generation. Trigger it from `workflow_dispatch` or a release tag â€” never on
-> every push.
+## Inspect the example before a paid run
+
+[The included workflow](examples/noodle-graph.json) turns a short idea into
+a detailed prompt, then generates one 2K image. In a local checkout run
+`npx nanoodle inspect examples/noodle-graph.json`. Check the `Text` input
+and `Image` output. This makes no model requests.
+
+The workflow below **spends NanoGPT credit**. Start with a manual trigger.
+Replace the input and check the image against your description before using
+it. To try the format without model calls, [download the greeting](https://nanoodle.com/guide/greeting.json)
+and run `npx nanoodle run greeting.json` locally.
 
 ## Usage
 
