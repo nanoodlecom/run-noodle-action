@@ -195,10 +195,11 @@ async function fixtureRun(t, content) {
   const stub = await startStub(content);
   t.after(() => stub.close());
   t.after(() => rm(work, { recursive: true, force: true }));
-  const run = (graph, key = "") => promisify(execFile)(process.execPath, [RUN_MJS], {
+  const run = (graph, key = "", tempDir) => promisify(execFile)(process.execPath, [RUN_MJS], {
     cwd: join(HERE, ".."),
     env: {
       ...process.env, npm_config_offline: "true",
+      ...(tempDir ? { TMPDIR: tempDir } : {}),
       INPUT_GRAPH: graph, INPUT_NANOODLE_VERSION: "", INPUT_API_KEY: key,
       INPUT_OUT_DIR: work, INPUT_INPUTS: "", INPUT_SET: "", INPUT_TIMEOUT_MS: "150000",
       NANOGPT_BASE_URL: stub.url, NANOGPT_API_KEY: "test-ambient-key",
@@ -233,8 +234,11 @@ test("the default can playtest Game and save its page, pictures and report", { t
     nodes: [{ id: "g", type: "game", name: "Walk", fields: { model: "test-model", prompt: "walk to the flag" } }],
     links: [],
   }));
+  // A long runner path must not push Chrome's profile socket past Linux's 107-byte limit.
+  const tempDir = process.platform === "linux" ? join(work, "x".repeat(108)) : undefined;
+  if (tempDir) await mkdir(tempDir);
   try {
-    await run(graph, "test-key");
+    await run(graph, "test-key", tempDir);
   } catch (error) {
     const { runError } = await report();
     if (runError?.code !== "missing-tool" || process.env.RUNNER_OS === "Linux") throw error;
