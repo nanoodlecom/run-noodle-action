@@ -28,28 +28,45 @@ export function isShareRef(s) {
   return typeof s === "string" && (/^https?:\/\//i.test(s) || /^#?(ga|[gja])=/.test(s));
 }
 
-/**
- * Parse a multiline action input into ["KEY=VALUE", ...].
- * Blank lines and lines starting with '#' are skipped; other lines must
- * contain '=' with a non-empty key.
- */
+// The CLI accepts each path or step ID as one argument. A flag in the
+// value position means a missing option value. Use ./ for a leading dash.
+function checkValue(value, what) {
+  if (/^-|[\x00-\x1f\x7f]/.test(value)) {
+    throw new Error(`${what}: expected one value without a leading dash or control characters`);
+  }
+}
+
+/** Read KEY=VALUE entries or bare step IDs, ignoring blank lines and comments. */
 export function parseLines(text, what = "input") {
   const out = [];
-  for (const rawLine of String(text ?? "").split(/\r?\n/)) {
-    const line = rawLine.trim();
+  for (const [index, raw] of String(text ?? "").split(/\r?\n/).entries()) {
+    const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq < 1) throw new Error(`${what}: expected KEY=VALUE, got: ${line}`);
+    if (what === "save-step") {
+      checkValue(line, `save-step line ${index + 1}`);
+    } else if (line.indexOf("=") < 1) {
+      throw new Error(`${what}: expected KEY=VALUE on line ${index + 1}`);
+    }
     out.push(line);
   }
   return out;
 }
 
 /** Build the npx argv (everything after the `npx` command itself). */
-export function buildArgv({ graph, inputs = [], sets = [], outDir, timeoutMs, version }) {
+export function buildArgv({
+  graph, inputs = [], sets = [], catalog, videoModels, saveSteps = [], outDir, timeoutMs, version,
+}) {
   const argv = ["--yes", `nanoodle@${version}`, "run", graph];
   for (const kv of inputs) argv.push("--input", kv);
   for (const kv of sets) argv.push("--set", kv);
+  if (catalog && videoModels) throw new Error("use only one of 'catalog' and 'video-models'");
+  if (catalog || videoModels) {
+    const name = catalog ? "catalog" : "video-models";
+    const path = catalog || videoModels;
+    checkValue(path, name);
+    argv.push("--" + name, path);
+  }
+  for (const id of new Set(saveSteps)) argv.push("--save-step", id);
   argv.push("--out", outDir, "--json");
   if (timeoutMs) argv.push("--timeout", String(timeoutMs));
   return argv;
@@ -146,10 +163,16 @@ async function main() {
     throw new Error("'timeout-ms' must be an integer from 1 to 2147483647");
   }
 
-  let inputs, sets;
+  let argv;
   try {
-    inputs = parseLines(process.env.INPUT_INPUTS, "inputs");
-    sets = parseLines(process.env.INPUT_SET, "set");
+    argv = buildArgv({
+      graph, outDir, timeoutMs, version,
+      inputs: parseLines(process.env.INPUT_INPUTS, "inputs"),
+      sets: parseLines(process.env.INPUT_SET, "set"),
+      catalog: (process.env.INPUT_CATALOG || "").trim(),
+      videoModels: (process.env.INPUT_VIDEO_MODELS || "").trim(),
+      saveSteps: parseLines(process.env.INPUT_SAVE_STEP, "save-step"),
+    });
   } catch (e) {
     console.error("run-noodle-action: " + e.message);
     process.exit(1);
@@ -159,8 +182,7 @@ async function main() {
   const resultPath = join(outDir, "nanoodle-result.json");
   await rm(resultPath, { force: true }); // a failed attempt must not expose an older result
   if (isShareRef(graph)) console.error("run-noodle-action: loading graph from a share link");
-  const argv = buildArgv({ graph, inputs, sets, outDir, timeoutMs, version });
-  console.error("running: npx " + argv.join(" ")); // argv never contains the key
+  console.error(`run-noodle-action: running nanoodle@${version}`);
 
   const { stdout, code, signal, stopped } = await runCli(argv, apiKey, timeoutMs);
   let result = null;
