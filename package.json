@@ -19,7 +19,7 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "nanoodle": "0.29.0"
+    "nanoodle": "0.30.0"
   },
   "license": "MIT"
 }
