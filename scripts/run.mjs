@@ -12,6 +12,7 @@
  * flow only runs when this file is the entrypoint.
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -73,8 +74,15 @@ async function writeOutputs(pairs) {
 /** One attempt only: retries could repeat paid graph nodes. */
 async function runCli(argv, apiKey, timeoutMs) {
   const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  const env = { ...process.env, NANOGPT_API_KEY: apiKey };
+  // GitHub's Ubuntu image may also have a Chromium launcher or a cached
+  // test browser. Prefer the system Chrome for its working sandbox.
+  if (env.RUNNER_OS === "Linux" && !env.NANOODLE_CHROME && !env.CHROME_PATH) {
+    const chrome = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome"].find(existsSync);
+    if (chrome) env.NANOODLE_CHROME = chrome;
+  }
   const child = spawn(npx, argv, {
-    env: { ...process.env, NANOGPT_API_KEY: apiKey },
+    env,
     // Give npx and its CLI descendants a group so cancellation reaches both.
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "inherit"],

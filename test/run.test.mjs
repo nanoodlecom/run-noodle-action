@@ -236,9 +236,10 @@ test("the default can playtest Game and save its page, pictures and report", { t
   try {
     await run(graph, "test-key");
   } catch (error) {
-    if ((await report()).runError?.code !== "missing-tool") throw error;
+    const { runError } = await report();
+    if (runError?.code !== "missing-tool" || process.env.RUNNER_OS === "Linux") throw error;
     assert.equal(requests.length, 0);
-    return t.skip("sandboxed Chromium unavailable");
+    return t.skip(runError.message);
   }
   const result = await report();
   assert.equal(requests.length, 1);

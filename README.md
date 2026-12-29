@@ -139,7 +139,8 @@ and regression coverage.
 ## Limitations
 
 - **Game, Draw 2D and Build 3D** need Chrome or Chromium with a working
-  sandbox. Set `NANOODLE_CHROME` if the browser is outside `PATH`.
+  sandbox. On Linux the action prefers the installed Google Chrome.
+  Set `NANOODLE_CHROME` to select a different browser.
   Each of these steps uses a model and may make several calls.
 - **Local rendering and media editing** may need Chrome, FFmpeg and
   ffprobe with an H.264 encoder. Game also needs FFmpeg and ffprobe
