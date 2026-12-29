@@ -1,7 +1,7 @@
 name: "Run nanoodle workflow"
 description: >-
   Run a saved nanoodle graph in CI. Use local steps or generate games,
-  images, 3D models, audio, video and text with NanoGPT.
+  images, animated 3D models, audio, video and text with NanoGPT.
 author: "nanoodle contributors"
 
 branding:
@@ -65,9 +65,9 @@ inputs:
   nanoodle-version:
     description: >-
       Exact nanoodle CLI version to run. Older versions can lack steps
-      such as Game, Draw 2D, Build 3D and transitions.
+      such as Game, Draw 2D, Build 3D, Animated and transitions.
     required: false
-    default: "0.29.0"
+    default: "0.30.0"
 
 outputs:
   out-dir:

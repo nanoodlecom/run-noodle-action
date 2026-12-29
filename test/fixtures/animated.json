@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "nodes": [
+    { "id": "walker", "type": "build3d", "name": "Walker", "fields": { "model": "test-model", "prompt": "a small walker", "rounds": 0 } },
+    { "id": "bow", "type": "animated", "name": "Bow", "fields": { "model": "test-model", "prompt": "bow slowly", "clip": "Bow", "duration": 1.25, "loop": false, "rounds": 0 } }
+  ],
+  "links": [
+    { "id": "mesh", "from": { "node": "walker", "port": "model" }, "to": { "node": "bow", "port": "mesh" } }
+  ]
+}

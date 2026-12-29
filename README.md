@@ -110,6 +110,26 @@ For Remix, put the saved list of audio models under the `audio` key in
 Use only one of the two inputs. Paths are relative to the workspace and
 can include spaces.
 
+### Add motion to a 3D model
+
+Animated (`animated`) adds a named clip to a GLB while keeping its earlier
+clips. Connect the `model` output of a 3D upload or Build 3D to `mesh`.
+A live run calls a chat model and spends credit.
+
+To check the [example graph](test/fixtures/animated.json) in this checkout
+after installing the dependencies, run this offline test. It supplies both
+model replies locally and needs no API key.
+
+```sh
+node --test --test-name-pattern=Animated test/run.test.mjs
+```
+
+The test builds a walking model, adds a bow and checks the exported rotation
+keyframes. It verifies the original walk in `stepFiles.walker.model`, the
+new GLB in `outputs.Bow` and the PNG preview, JPEG pose sheet and report in
+`extraOutputs.bow`. To keep the original model in your own workflow, use
+`save-step: walker` with the ID of your Build 3D step.
+
 ### The flow
 
 1. Design and test your workflow at [nanoodle.com](https://nanoodle.com) —
@@ -148,7 +168,7 @@ Keep secrets out of share links, `inputs` and `set`.
 | `save-step` | no | — | One step ID per line, as shown by `nanoodle inspect`. Blank lines, `#` comments and duplicate IDs are ignored. IDs cannot start with a dash. |
 | `out-dir` | no | `nanoodle-out` | Where media outputs and the result JSON are written. |
 | `timeout-ms` | no | — | Positive integer milliseconds (maximum 2147483647), covering package resolution, graph loading, execution and media saving. Termination allows up to five additional seconds before forced shutdown. |
-| `nanoodle-version` | no | `0.29.0` | Exact CLI version to run. Older versions can lack newer nodes. |
+| `nanoodle-version` | no | `0.30.0` | Exact CLI version to run. Older versions can lack newer nodes. |
 
 ## Outputs
 
@@ -181,8 +201,9 @@ and regression coverage.
 
 ## Limitations
 
-- **Game, Draw 2D and Build 3D** need Chrome or Chromium with a working
-  sandbox. On Linux the action prefers the installed Google Chrome.
+- **Game, Draw 2D, Build 3D and Animated** need Chrome or Chromium with a
+  working sandbox. Build 3D and Animated also need WebGL 2.
+  On Linux the action prefers the installed Google Chrome.
   Set `NANOODLE_CHROME` to select a different browser.
   Each of these steps uses a model and may make several calls.
 - **Local rendering and media editing** may need Chrome, FFmpeg and

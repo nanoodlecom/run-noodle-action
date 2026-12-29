@@ -104,9 +104,10 @@ function startStub(content = "hello from mock") {
     const body = Buffer.concat(chunks).toString("utf8");
     requests.push({ method: req.method, url: req.url, headers: req.headers, body });
     if (req.method === "POST" && req.url === "/api/v1/chat/completions") {
+      const reply = Array.isArray(content) ? content[requests.length - 1] : content;
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({
-        choices: [{ message: { content } }],
+        choices: [{ message: { content: reply } }],
         x_nanogpt_pricing: { costUsd: 0.0007, remainingBalance: 4.2 },
       }));
       return;
@@ -190,7 +191,7 @@ test("e2e: run.mjs runs a graph via the stub and writes GITHUB_OUTPUT + out-dir"
 });
 
 // Always run the local test dependency with a loopback stub. No provider credentials or registry access.
-async function fixtureRun(t, content) {
+async function fixtureRun(t, content, saveStep = "") {
   const work = await mkdtemp(join(tmpdir(), "noodle-action-local-"));
   const stub = await startStub(content);
   t.after(() => stub.close());
@@ -201,7 +202,7 @@ async function fixtureRun(t, content) {
       ...process.env, npm_config_offline: "true",
       ...(tempDir ? { TMPDIR: tempDir } : {}),
       INPUT_GRAPH: graph, INPUT_NANOODLE_VERSION: "", INPUT_API_KEY: key,
-      INPUT_OUT_DIR: work, INPUT_INPUTS: "", INPUT_SET: "", INPUT_TIMEOUT_MS: "150000",
+      INPUT_OUT_DIR: work, INPUT_INPUTS: "", INPUT_SET: "", INPUT_SAVE_STEP: saveStep, INPUT_TIMEOUT_MS: "150000",
       NANOGPT_BASE_URL: stub.url, NANOGPT_API_KEY: "test-ambient-key",
       GITHUB_OUTPUT: join(work, "github_output.txt"),
     },
@@ -256,6 +257,68 @@ test("the default can playtest Game and save its page, pictures and report", { t
   const extra = result.extraOutputs.g;
   assert.match(extra.report, /^finished: every check holds/);
   for (const name of ["image", "map", "cast"]) await access(extra[name]);
+});
+
+// Read the exported glTF, including its binary keyframes, independently of the runner.
+async function readGlb(path) {
+  const bytes = await readFile(path);
+  assert.equal(bytes.toString("ascii", 0, 4), "glTF");
+  assert.equal(bytes.readUInt32LE(8), bytes.length);
+  const end = 20 + bytes.readUInt32LE(12);
+  return { json: JSON.parse(bytes.toString("utf8", 20, end)), bin: bytes.subarray(end + 8) };
+}
+
+test("Animated adds a bow to the saved walk and exports the new motion and previews", { timeout: 180000 }, async (t) => {
+  // The SDK's build-and-bow scenario. Only the two model replies are scripted.
+  const walker = await readFile(join(HERE, "fixtures", "walker.txt"), "utf8");
+  const motion = `--- a/motion.json
++++ b/motion.json
+@@ -1,3 +1,3 @@
+ {
+-  "move": {}
++  "move": {"whole":{"turn":[[0,[0,0,0]],[1,[35,0,0]]]}}
+ }`;
+  const replies = ["```js\n" + walker + "```", motion];
+  const { run, report, requests } = await fixtureRun(t, replies, "walker\nbow");
+  try {
+    await run(join(HERE, "fixtures", "animated.json"), "test-key");
+  } catch (error) {
+    const { runError } = await report();
+    if (runError?.code !== "missing-tool" || process.env.RUNNER_OS === "Linux") throw error;
+    assert.equal(requests.length, 0);
+    return t.skip(runError.message);
+  }
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].body, /bow slowly/);
+  const { nodes, outputs, extraOutputs, stepFiles, costUsd } = await report();
+  assert.equal(nodes.walker.status, "done");
+  assert.equal(nodes.bow.status, "done");
+  assert.equal(costUsd, 0.0014);
+  assert.equal(stepFiles.bow.model, outputs.Bow);
+  const original = await readGlb(stepFiles.walker.model);
+  const { json, bin } = await readGlb(outputs.Bow);
+  const [bow, ...previous] = json.animations;
+  assert.equal(bow.name, "Bow");
+  assert.equal(bow.extras.loop, false);
+  assert.equal(original.json.animations[0].name, "walk");
+  assert.deepEqual(previous, original.json.animations);
+  assert.deepEqual(bin.subarray(0, original.bin.length), original.bin);
+
+  // A 35-degree rotation about X ends at quaternion x = sin(35° / 2).
+  const channel = bow.channels.find(c => c.target.path === "rotation");
+  const sampler = bow.samplers[channel.sampler];
+  const values = json.accessors[sampler.output];
+  const start = json.bufferViews[values.bufferView].byteOffset + (values.byteOffset ?? 0);
+  assert.equal(json.accessors[sampler.input].max[0], 1.25);
+  assert.equal(values.type, "VEC4");
+  assert.equal(bin.readFloatLE(start), 0);
+  assert.ok(Math.abs(bin.readFloatLE(start + (values.count - 1) * 16) - Math.sin(35 * Math.PI / 360)) < 1e-5);
+
+  const { image, sheet, report: checks } = extraOutputs.bow;
+  assert.match(checks, /clip Bow, 1\.25 s, plays once/);
+  assert.equal(await readFile(stepFiles.bow.report, "utf8"), checks);
+  assert.equal((await readFile(image)).toString("ascii", 1, 4), "PNG");
+  assert.equal((await readFile(sheet)).readUInt16BE(0), 0xffd8);
 });
 
 // A tiny recorder in place of npx lets us check the exact arguments without a download.
