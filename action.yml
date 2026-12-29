@@ -36,6 +36,24 @@ inputs:
       "n3.model=flux-dev" or "n3.size=1024x1024".
     required: false
     default: ""
+  catalog:
+    description: >-
+      Path to a local JSON model catalog, such as a saved audio list
+      under the audio key for Remix. Use either catalog or video-models.
+    required: false
+    default: ""
+  video-models:
+    description: >-
+      Path to a local JSON model catalog, such as video-models.json
+      from the Agent command. Alias for catalog.
+    required: false
+    default: ""
+  save-step:
+    description: >-
+      Keep results from these step IDs, one ID per line. Look up their
+      files by step ID and port in stepFiles in the result JSON.
+    required: false
+    default: ""
   out-dir:
     description: "Directory where media outputs and the result JSON are written."
     required: false
@@ -77,6 +95,9 @@ runs:
         INPUT_API_KEY: ${{ inputs.api-key }}
         INPUT_INPUTS: ${{ inputs.inputs }}
         INPUT_SET: ${{ inputs.set }}
+        INPUT_CATALOG: ${{ inputs.catalog }}
+        INPUT_VIDEO_MODELS: ${{ inputs.video-models }}
+        INPUT_SAVE_STEP: ${{ inputs.save-step }}
         INPUT_OUT_DIR: ${{ inputs.out-dir }}
         INPUT_TIMEOUT_MS: ${{ inputs.timeout-ms }}
         INPUT_NANOODLE_VERSION: ${{ inputs.nanoodle-version }}

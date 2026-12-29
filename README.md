@@ -77,6 +77,39 @@ into `graph:` and CI runs that pipeline. A full URL, a short link, or a bare
 Direct `#g=`/`#j=`/`#a=` links decode locally with no extra network hop;
 da.gd/TinyURL short links are followed to find the underlying fragment.
 
+### Use the editor’s Agent command
+
+Use the graph file or share link from the Agent **Run** command as `graph`.
+Copy each `--input` assignment into `inputs` and each `--set` assignment into
+`set`. Leave off the flags and shell quotes.
+
+To keep intermediate results, list the IDs from `--save-step` under `save-step`.
+For example, commit [greeting.json](https://nanoodle.com/guide/greeting.json)
+to your repository and run this step after checkout. It uses no model or API key.
+
+```yaml
+      - uses: nanoodlecom/run-noodle-action@v1
+        with:
+          graph: greeting.json
+          inputs: n2.text=reader!
+          save-step: |
+            n1
+            n2
+```
+
+The final greeting stays in `outputs.Greeting`. The result JSON also gives
+the paths to both text files in `stepFiles.n1.text` and `stepFiles.n2.text`.
+Keeping a step does not run it again.
+
+If the command includes `--video-models video-models.json`, save the
+[public video model list](https://nano-gpt.com/api/v1/video-models) on the
+runner and add `video-models: video-models.json` under `with`.
+For Remix, put the saved list of audio models under the `audio` key in
+`models.json` and use `catalog: models.json`. One file can include
+`chat`, `image`, `video`, `audio`, `model3d` and `decision` lists.
+Use only one of the two inputs. Paths are relative to the workspace and
+can include spaces.
+
 ### The flow
 
 1. Design and test your workflow at [nanoodle.com](https://nanoodle.com) —
@@ -98,6 +131,10 @@ For a workflow with model calls, add your NanoGPT API key as a repository secret
 CLI through an environment variable only — it never appears in the command
 line or the logs.
 
+The action omits the graph and assignments from its status messages.
+GitHub can still display step inputs, and CLI errors can include values.
+Keep secrets out of share links, `inputs` and `set`.
+
 ## Inputs
 
 | input | required | default | description |
@@ -106,6 +143,9 @@ line or the logs.
 | `api-key` | for model steps | — | Pass `${{ secrets.NANOGPT_API_KEY }}`. |
 | `inputs` | no | `""` | Workflow inputs, one `KEY=VALUE` per line. Blank lines and `#` comments are skipped. `@path` values read files, same as the CLI. |
 | `set` | no | `""` | Setting overrides, one `node.setting=value` per line (e.g. `n3.model=flux-dev`). |
+| `catalog` | no | — | Path to one local JSON model catalog. Use `./` for a filename starting with a dash. |
+| `video-models` | no | — | Alias for `catalog` used in the editor’s Agent command. |
+| `save-step` | no | — | One step ID per line, as shown by `nanoodle inspect`. Blank lines, `#` comments and duplicate IDs are ignored. IDs cannot start with a dash. |
 | `out-dir` | no | `nanoodle-out` | Where media outputs and the result JSON are written. |
 | `timeout-ms` | no | — | Positive integer milliseconds (maximum 2147483647), covering package resolution, graph loading, execution and media saving. Termination allows up to five additional seconds before forced shutdown. |
 | `nanoodle-version` | no | `0.28.0` | Exact CLI version to run. Older versions can lack newer nodes. |
@@ -120,6 +160,9 @@ line or the logs.
 
 Media outputs are saved into `out-dir` named after their output key
 (`Image.jpg`, `Song.mp3`, ...). Text outputs appear in the result JSON.
+For a final Game step, `outputs` points to the playable HTML and
+`extraOutputs` lists its pictures and report by step ID. Use `save-step`
+to keep files from an earlier step, such as a 3D model used by the game.
 
 Each invocation clears the previous `nanoodle-result.json` before launching the
 CLI. Only a valid JSON run summary publishes outputs. Valid partial results are
