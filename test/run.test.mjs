@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, access, chmod } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { mkdtemp, rm, mkdir, readFile, writeFile, access, chmod } from "node:fs/promises";
+import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,7 +96,7 @@ test("buildArgv passes a share URL through verbatim (special chars untouched)", 
 
 /* ---------------- e2e: run.mjs against a local NanoGPT stub ---------------- */
 
-function startStub() {
+function startStub(content = "hello from mock") {
   const requests = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
@@ -105,7 +106,7 @@ function startStub() {
     if (req.method === "POST" && req.url === "/api/v1/chat/completions") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({
-        choices: [{ message: { content: "hello from mock" } }],
+        choices: [{ message: { content } }],
         x_nanogpt_pricing: { costUsd: 0.0007, remainingBalance: 4.2 },
       }));
       return;
@@ -143,7 +144,8 @@ test("e2e: run.mjs runs a graph via the stub and writes GITHUB_OUTPUT + out-dir"
         INPUT_SET: "",
         INPUT_OUT_DIR: outDir,
         INPUT_TIMEOUT_MS: "30000",
-        INPUT_NANOODLE_VERSION: "0.4.0",
+        INPUT_NANOODLE_VERSION: "",
+        npm_config_offline: "true",
         GITHUB_OUTPUT: ghOutput,
         NANOGPT_BASE_URL: stub.url, // the CLI honors this — zero real spend
       },
@@ -187,14 +189,72 @@ test("e2e: run.mjs runs a graph via the stub and writes GITHUB_OUTPUT + out-dir"
   }
 });
 
-/* --------- e2e: a share URL reaches the CLI arg untouched, no exists-check ---------
- *
- * The 0.1.x CLI can't decode share URLs, so we can't round-trip one through the
- * real binary yet (that lands with nanoodle 0.2.0). Instead we shadow `npx` on
- * PATH with a tiny recorder that captures its argv and prints a valid --json
- * result. This proves the action layer: the URL is passed to the CLI verbatim,
- * the default version is 0.4.0, and nothing stats/rejects the "file" that
- * doesn't exist. Fully offline. */
+// Always run the local test dependency with a loopback stub. No provider credentials or registry access.
+async function fixtureRun(t, content) {
+  const work = await mkdtemp(join(tmpdir(), "noodle-action-local-"));
+  const stub = await startStub(content);
+  t.after(() => stub.close());
+  t.after(() => rm(work, { recursive: true, force: true }));
+  const run = (graph, key = "") => promisify(execFile)(process.execPath, [RUN_MJS], {
+    cwd: join(HERE, ".."),
+    env: {
+      ...process.env, npm_config_offline: "true",
+      INPUT_GRAPH: graph, INPUT_NANOODLE_VERSION: "", INPUT_API_KEY: key,
+      INPUT_OUT_DIR: work, INPUT_INPUTS: "", INPUT_SET: "", INPUT_TIMEOUT_MS: "150000",
+      NANOGPT_BASE_URL: stub.url, NANOGPT_API_KEY: "test-ambient-key",
+      GITHUB_OUTPUT: join(work, "github_output.txt"),
+    },
+  });
+  const report = async () => JSON.parse(await readFile(join(work, "nanoodle-result.json"), "utf8"));
+  return { run, report, requests: stub.requests, work };
+}
+
+test("the default runs Split, Compare and a conditional QR locally without a key", async (t) => {
+  const { run, report, requests } = await fixtureRun(t);
+  await run(join(HERE, "fixtures", "branch.json"));
+  const result = await report();
+  assert.equal(result.costUsd, 0);
+  for (const id of ["in", "split", "check", "out"]) assert.equal(result.nodes[id].status, "done", id);
+  const png = await readFile(result.outputs["QR code"]);
+  assert.equal(png.toString("ascii", 1, 4), "PNG");
+
+  // A missing action input must never fall through to a runner's own API key.
+  await assert.rejects(run(FIXTURE), /no API key/);
+  assert.equal((await report()).runError.code, "no-key");
+  assert.deepEqual(requests, []);
+});
+
+test("the default can playtest Game and save its page, pictures and report", { timeout: 180000 }, async (t) => {
+  // The same small game as the nanoodle-js test suite, returned by our stub in place of a model.
+  const html = await readFile(join(HERE, "fixtures", "small-game.html"), "utf8");
+  const { work, run, report, requests } = await fixtureRun(t, "```html\n" + html + "\n```");
+  const graph = join(work, "game.json");
+  await writeFile(graph, JSON.stringify({
+    nodes: [{ id: "g", type: "game", name: "Walk", fields: { model: "test-model", prompt: "walk to the flag" } }],
+    links: [],
+  }));
+  try {
+    await run(graph, "test-key");
+  } catch (error) {
+    const { runError } = await report();
+    if (runError?.code !== "missing-tool" || process.env.RUNNER_OS === "Linux") throw error;
+    assert.equal(requests.length, 0);
+    return t.skip(runError.message);
+  }
+  const result = await report();
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].body, /walk to the flag/);
+  assert.equal(result.nodes.g.status, "done");
+  assert.equal(result.costUsd, 0.0007);
+  const page = await readFile(result.outputs.Walk, "utf8");
+  assert.match(page, /<canvas/i);
+  assert.doesNotMatch(page, /test-key/);
+  const extra = result.extraOutputs.g;
+  assert.match(extra.report, /^finished: every check holds/);
+  for (const name of ["image", "map", "cast"]) await access(extra[name]);
+});
+
+// A tiny recorder in place of npx lets us check the exact arguments without a download.
 test("e2e: run.mjs hands a share URL to the CLI verbatim and never stats it", { timeout: 30000, skip: process.platform === "win32" }, async () => {
   const work = await mkdtemp(join(tmpdir(), "noodle-action-url-"));
   const binDir = join(work, "bin");
@@ -230,7 +290,7 @@ test("e2e: run.mjs hands a share URL to the CLI verbatim and never stats it", { 
       INPUT_OUT_DIR: outDir,
       INPUT_TIMEOUT_MS: "",
       GITHUB_OUTPUT: ghOutput,
-      // INPUT_NANOODLE_VERSION deliberately unset — asserts the 0.4.0 default
+      INPUT_NANOODLE_VERSION: "", // exercise the same fallback as an omitted input
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -243,9 +303,12 @@ test("e2e: run.mjs hands a share URL to the CLI verbatim and never stats it", { 
   });
   assert.equal(code, 0, `run.mjs exited ${code}\nstdout:\n${stdout}\nstderr:\n${stderr}`);
 
-  // the CLI received: --yes nanoodle@0.4.0 run <shareUrl> --out <outDir> --json
+  // The checked-in test dependency, the composite input and the fallback must agree.
+  const version = JSON.parse(await readFile(join(HERE, "..", "package.json"), "utf8")).devDependencies.nanoodle;
+  const action = await readFile(join(HERE, "..", "action.yml"), "utf8");
+  assert.equal(action.match(/  nanoodle-version:[\s\S]*?default: "([^"]+)"/)[1], version);
   const cliArgv = JSON.parse(await readFile(argvOut, "utf8"));
-  assert.equal(cliArgv[1], "nanoodle@0.4.0", "default version is not 0.4.0: " + JSON.stringify(cliArgv));
+  assert.equal(cliArgv[1], "nanoodle@" + version);
   assert.equal(cliArgv[2], "run");
   assert.equal(cliArgv[3], shareUrl, "share URL was not passed through verbatim: " + JSON.stringify(cliArgv));
   assert.ok(cliArgv.includes("--json"));

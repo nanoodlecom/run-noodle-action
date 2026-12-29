@@ -12,6 +12,7 @@
  * flow only runs when this file is the entrypoint.
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -73,8 +74,15 @@ async function writeOutputs(pairs) {
 /** One attempt only: retries could repeat paid graph nodes. */
 async function runCli(argv, apiKey, timeoutMs) {
   const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  const env = { ...process.env, NANOGPT_API_KEY: apiKey };
+  // GitHub's Ubuntu image may also have a Chromium launcher or a cached
+  // test browser. Prefer the system Chrome for its working sandbox.
+  if (env.RUNNER_OS === "Linux" && !env.NANOODLE_CHROME && !env.CHROME_PATH) {
+    const chrome = ["/usr/bin/google-chrome", "/opt/google/chrome/chrome"].find(existsSync);
+    if (chrome) env.NANOODLE_CHROME = chrome;
+  }
   const child = spawn(npx, argv, {
-    env: { ...process.env, NANOGPT_API_KEY: apiKey },
+    env,
     // Give npx and its CLI descendants a group so cancellation reaches both.
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "inherit"],
@@ -123,15 +131,15 @@ async function runCli(argv, apiKey, timeoutMs) {
 
 async function main() {
   const graph = process.env.INPUT_GRAPH;
-  const apiKey = process.env.INPUT_API_KEY;
+  // Always override an ambient runner key, including when using only local steps.
+  const apiKey = process.env.INPUT_API_KEY || "";
   const outDir = process.env.INPUT_OUT_DIR || "nanoodle-out";
-  const version = process.env.INPUT_NANOODLE_VERSION || "0.4.0";
+  const version = process.env.INPUT_NANOODLE_VERSION || "0.28.0";
   const timeoutMs = process.env.INPUT_TIMEOUT_MS || "";
 
   if (!graph) { console.error("run-noodle-action: 'graph' input is required"); process.exit(1); }
-  if (!apiKey) { console.error("run-noodle-action: 'api-key' input is required (pass a secret; it is never logged)"); process.exit(1); }
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
-    throw new Error("'nanoodle-version' must be an exact version such as 0.4.0");
+    throw new Error("'nanoodle-version' must be an exact version such as 0.28.0");
   }
   if (timeoutMs && (!/^\d+$/.test(timeoutMs) || !Number.isSafeInteger(Number(timeoutMs)) ||
     Number(timeoutMs) < 1 || Number(timeoutMs) > 2147483647)) {
