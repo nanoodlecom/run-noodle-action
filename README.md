@@ -148,7 +148,7 @@ Keep secrets out of share links, `inputs` and `set`.
 | `save-step` | no | — | One step ID per line, as shown by `nanoodle inspect`. Blank lines, `#` comments and duplicate IDs are ignored. IDs cannot start with a dash. |
 | `out-dir` | no | `nanoodle-out` | Where media outputs and the result JSON are written. |
 | `timeout-ms` | no | — | Positive integer milliseconds (maximum 2147483647), covering package resolution, graph loading, execution and media saving. Termination allows up to five additional seconds before forced shutdown. |
-| `nanoodle-version` | no | `0.28.0` | Exact CLI version to run. Older versions can lack newer nodes. |
+| `nanoodle-version` | no | `0.29.0` | Exact CLI version to run. Older versions can lack newer nodes. |
 
 ## Outputs
 

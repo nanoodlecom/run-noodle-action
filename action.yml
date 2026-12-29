@@ -67,7 +67,7 @@ inputs:
       Exact nanoodle CLI version to run. Older versions can lack steps
       such as Game, Draw 2D, Build 3D and transitions.
     required: false
-    default: "0.28.0"
+    default: "0.29.0"
 
 outputs:
   out-dir:
