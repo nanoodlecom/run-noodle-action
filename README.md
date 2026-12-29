@@ -86,9 +86,13 @@ da.gd/TinyURL short links are followed to find the underlying fragment.
 4. Point this action at it. `npx nanoodle inspect your-graph.json` (offline,
    free) shows the input and setting keys the graph accepts.
 
-### Secrets setup
+### Secrets setup for model steps
 
-Add your NanoGPT API key as a repository secret named `NANOGPT_API_KEY`
+Local steps such as Split text, Compare and QR code need no key. Omit
+`api-key` for a local workflow. If the graph needs a model, the CLI stops
+without a key. The action ignores any ambient NanoGPT key on the runner.
+
+For a workflow with model calls, add your NanoGPT API key as a repository secret named `NANOGPT_API_KEY`
 (repo → Settings → Secrets and variables → Actions). Pass it via
 `api-key: ${{ secrets.NANOGPT_API_KEY }}`. The action hands the key to the
 CLI through an environment variable only — it never appears in the command
@@ -99,12 +103,12 @@ line or the logs.
 | input | required | default | description |
 |---|---|---|---|
 | `graph` | yes | — | The graph to run — either a path to a saved `noodle-graph.json` in your repo, **or a nanoodle share link** (a full `https://` share URL, a da.gd/TinyURL short link, or a bare `#g=`/`#j=`/`#a=` fragment). Requires `nanoodle-version >= 0.2.0`. |
-| `api-key` | yes | — | NanoGPT API key — pass `${{ secrets.NANOGPT_API_KEY }}`. |
+| `api-key` | for model steps | — | Pass `${{ secrets.NANOGPT_API_KEY }}`. |
 | `inputs` | no | `""` | Workflow inputs, one `KEY=VALUE` per line. Blank lines and `#` comments are skipped. `@path` values read files, same as the CLI. |
 | `set` | no | `""` | Setting overrides, one `node.setting=value` per line (e.g. `n3.model=flux-dev`). |
 | `out-dir` | no | `nanoodle-out` | Where media outputs and the result JSON are written. |
 | `timeout-ms` | no | — | Positive integer milliseconds (maximum 2147483647), covering package resolution, graph loading, execution and media saving. Termination allows up to five additional seconds before forced shutdown. |
-| `nanoodle-version` | no | `0.4.0` | Exact CLI version to run — pinned, never floating. Share-link graphs need `>= 0.2.0`; local media nodes need `>= 0.4.0`. |
+| `nanoodle-version` | no | `0.28.0` | Exact CLI version to run. Older versions can lack newer nodes. |
 
 ## Outputs
 
@@ -134,21 +138,16 @@ and regression coverage.
 
 ## Limitations
 
-- **Feed-forward DAGs only** — that is all nanoodle graphs are; there are no
-  loops or agents.
-- **Some local media nodes need ffmpeg.** With the default nanoodle 0.4.0,
-  local media nodes (`resize`, `vframes`, `combine`, `soundtrack`, `trim`,
-  `extractaudio`) run headlessly: the CLI prefers a pure-JS path that matches
-  the browser (lossless mp4 remux, PCM-WAV trim, PNG resize) and falls back
-  to `ffmpeg` on `PATH` for everything else. ffmpeg is a soft dependency —
-  if a node needs it and it's missing, the CLI fails with a clear error. On
-  runners without it, add a step like `sudo apt-get install -y ffmpeg` before
-  this action. See the
-  [nanoodle-js docs](https://github.com/nanoodlecom/nanoodle-js#supported-nodes).
-- **Graphs must have models set.** The editor writes the models you chose
+- **Game, Draw 2D and Build 3D** need Chrome or Chromium with a working
+  sandbox. Set `NANOODLE_CHROME` if the browser is outside `PATH`.
+  Each of these steps uses a model and may make several calls.
+- **Local rendering and media editing** may need Chrome, FFmpeg and
+  ffprobe with an H.264 encoder. Game also needs FFmpeg and ffprobe
+  for video references. See the [runner requirements](https://nanoodle.com/guide/run-headless#what-runs-where).
+- **Pick a model for each model step.** The editor writes the models you chose
   into the JSON when you save — pick models in the editor before downloading,
   or override with `set:` (e.g. `n3.model=flux-dev`).
-- Each run spends NanoGPT balance; a failed run may still have spent on the
+- Model calls spend NanoGPT balance. A failed run may still have spent on the
   nodes that completed (partial results and per-node costs are in the result
   JSON, and the step fails).
 

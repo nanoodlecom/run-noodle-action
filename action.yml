@@ -1,8 +1,7 @@
 name: "Run nanoodle workflow"
 description: >-
-  Run a saved nanoodle graph (noodle-graph.json) in CI — generate images,
-  audio, video, or text via the NanoGPT API from a workflow you designed
-  visually at nanoodle.com.
+  Run a saved nanoodle graph in CI. Use local steps or generate games,
+  images, 3D models, audio, video and text with NanoGPT.
 author: "nanoodle contributors"
 
 branding:
@@ -20,9 +19,10 @@ inputs:
     required: true
   api-key:
     description: >-
-      NanoGPT API key. Pass a secret: ${{ secrets.NANOGPT_API_KEY }}.
-      Every run spends real balance.
-    required: true
+      Pass a NanoGPT secret for model steps, which spend balance.
+      Leave this empty for local workflows.
+    required: false
+    default: ""
   inputs:
     description: >-
       Workflow inputs, one KEY=VALUE per line (blank lines and #-comments
@@ -46,10 +46,10 @@ inputs:
     default: ""
   nanoodle-version:
     description: >-
-      Exact nanoodle CLI version to run (pinned, not floating). Share-link
-      graphs require >=0.2.0; local media nodes require >=0.4.0.
+      Exact nanoodle CLI version to run. Older versions can lack steps
+      such as Game, Draw 2D, Build 3D and transitions.
     required: false
-    default: "0.4.0"
+    default: "0.28.0"
 
 outputs:
   out-dir:

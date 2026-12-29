@@ -123,15 +123,15 @@ async function runCli(argv, apiKey, timeoutMs) {
 
 async function main() {
   const graph = process.env.INPUT_GRAPH;
-  const apiKey = process.env.INPUT_API_KEY;
+  // Always override an ambient runner key, including when using only local steps.
+  const apiKey = process.env.INPUT_API_KEY || "";
   const outDir = process.env.INPUT_OUT_DIR || "nanoodle-out";
-  const version = process.env.INPUT_NANOODLE_VERSION || "0.4.0";
+  const version = process.env.INPUT_NANOODLE_VERSION || "0.28.0";
   const timeoutMs = process.env.INPUT_TIMEOUT_MS || "";
 
   if (!graph) { console.error("run-noodle-action: 'graph' input is required"); process.exit(1); }
-  if (!apiKey) { console.error("run-noodle-action: 'api-key' input is required (pass a secret; it is never logged)"); process.exit(1); }
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
-    throw new Error("'nanoodle-version' must be an exact version such as 0.4.0");
+    throw new Error("'nanoodle-version' must be an exact version such as 0.28.0");
   }
   if (timeoutMs && (!/^\d+$/.test(timeoutMs) || !Number.isSafeInteger(Number(timeoutMs)) ||
     Number(timeoutMs) < 1 || Number(timeoutMs) > 2147483647)) {

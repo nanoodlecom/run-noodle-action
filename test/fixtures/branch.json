@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "nodes": [
+    { "id": "in", "type": "text", "fields": { "text": "{\"score\":8}" } },
+    { "id": "split", "type": "split", "fields": { "names": "score" } },
+    { "id": "check", "type": "compare", "fields": { "op": "at least", "value": "7" } },
+    { "id": "out", "type": "qr", "fields": { "text": "qualified", "look": "plain" } }
+  ],
+  "links": [
+    { "id": "a", "from": { "node": "in", "port": "text" }, "to": { "node": "split", "port": "text" } },
+    { "id": "b", "from": { "node": "split", "port": "score" }, "to": { "node": "check", "port": "text" } },
+    { "id": "c", "from": { "node": "check", "port": "yes" }, "to": { "node": "out", "port": "runIf" } }
+  ]
+}
